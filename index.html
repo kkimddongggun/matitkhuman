@@ -1267,7 +1267,9 @@
                         .from('members')
                         .select('*');
 
-                    if (!error && data) {
+                    if (error) {
+                        alert(`공유 인원 데이터를 불러오지 못했습니다. 현재 기기의 임시 데이터만 표시될 수 있습니다.\nSupabase 오류: ${error.message}`);
+                    } else if (data) {
                         data.forEach(m => {
                             const sid = String(m.student_id || '').trim();
                             if (sid && !idSet.has(sid)) {
@@ -1276,7 +1278,12 @@
                             }
                         });
                     }
-                } catch (e) {}
+                } catch (e) {
+                    console.error('공유 인원 데이터 조회 실패:', e);
+                    alert(`공유 인원 데이터를 불러오지 못했습니다. 현재 기기의 임시 데이터만 표시될 수 있습니다.\n오류: ${e.message || e}`);
+                }
+            } else {
+                alert('공유 데이터베이스에 연결할 수 없어 현재 기기의 임시 인원 데이터만 표시됩니다.');
             }
 
             try {
@@ -1311,15 +1318,20 @@
                         .select('*')
                         .order('id', { ascending: false });
 
-                    if (!error && data) {
+                    if (error) {
+                        alert(`공유 맛집 데이터를 불러오지 못했습니다. 현재 기기의 임시 데이터만 표시될 수 있습니다.\nSupabase 오류: ${error.message}`);
+                    } else if (data) {
                         data.forEach(item => {
                             keySet.add(`${item.name}_${item.address}`);
                             list.push(item);
                         });
                     }
                 } catch (e) {
-                    console.warn(e);
+                    console.error('공유 맛집 데이터 조회 실패:', e);
+                    alert(`공유 맛집 데이터를 불러오지 못했습니다. 현재 기기의 임시 데이터만 표시될 수 있습니다.\n오류: ${e.message || e}`);
                 }
+            } else {
+                alert('공유 데이터베이스에 연결할 수 없어 현재 기기의 임시 맛집 데이터만 표시됩니다.');
             }
 
             try {
@@ -1586,6 +1598,7 @@
             listEl.innerHTML = '<div style="color: #888; font-size: 12px; text-align: center; padding: 15px;">리뷰를 불러오는 중입니다...</div>';
 
             let reviews = [];
+            let sharedReviewsError = '';
 
             if (supabaseClient && typeof restaurantId === 'number') {
                 try {
@@ -1595,25 +1608,44 @@
                         .eq('restaurant_id', restaurantId)
                         .order('created_at', { ascending: false });
 
-                    if (!error && data) reviews = reviews.concat(data);
-                } catch (e) {}
+                    if (error) {
+                        sharedReviewsError = error.message;
+                        console.error('공유 리뷰 조회 실패:', error);
+                    } else if (data) {
+                        reviews = reviews.concat(data);
+                    }
+                } catch (e) {
+                    sharedReviewsError = e.message || String(e);
+                    console.error('공유 리뷰 조회 실패:', e);
+                }
+            } else if (typeof restaurantId === 'number') {
+                sharedReviewsError = '공유 데이터베이스에 연결할 수 없어 기기 내 리뷰만 표시됩니다.';
             }
 
             try {
                 const allLoc = JSON.parse(localStorage.getItem('matitkhuman_reviews') || '{}');
                 const locList = allLoc[restaurantId] || [];
-                reviews = reviews.concat(locList);
+                const reviewKeys = new Set(reviews.map(review => `${review.created_at || ''}_${review.comment || ''}`));
+                locList.forEach(review => {
+                    const key = `${review.created_at || ''}_${review.comment || ''}`;
+                    if (!reviewKeys.has(key)) {
+                        reviewKeys.add(key);
+                        reviews.push(review);
+                    }
+                });
             } catch (e) {}
 
             if (reviews.length === 0) {
                 ratingBanner.innerHTML = '⭐ 등록된 리뷰 0개 (첫 리뷰를 남겨보세요!)';
-                listEl.innerHTML = '<div style="color: #999; font-size: 12px; text-align: center; padding: 20px;">아직 작성된 리뷰가 없습니다. ✨</div>';
+                listEl.innerHTML = sharedReviewsError
+                    ? `<div style="color:#b42318; font-size:12px; text-align:center; padding:15px;">공유 리뷰를 불러오지 못했습니다: ${escapeHtml(sharedReviewsError)}</div>`
+                    : '<div style="color: #999; font-size: 12px; text-align: center; padding: 20px;">아직 작성된 리뷰가 없습니다. ✨</div>';
                 return;
             }
 
             const sum = reviews.reduce((acc, cur) => acc + (Number(cur.rating) || 0), 0);
             const avg = (sum / reviews.length).toFixed(1);
-            ratingBanner.innerHTML = `⭐ <b>${avg}</b> / 5.0 (${reviews.length}개의 리뷰)`;
+            ratingBanner.innerHTML = `⭐ <b>${avg}</b> / 5.0 (${reviews.length}개의 리뷰)${sharedReviewsError ? ` <span style="color:#b42318;">(공유 조회 실패: ${escapeHtml(sharedReviewsError)})</span>` : ''}`;
 
             currentDrawerReviews = reviews;
             let html = '';
@@ -1671,33 +1703,63 @@
                 return;
             }
 
-            if (supabaseClient && target.id) {
-                try {
-                    await supabaseClient
-                        .from('reviews')
-                        .update({ rating: newRating, comment: newComment })
-                        .eq('id', target.id);
-                } catch (e) {}
+            if (target.id && !supabaseClient) {
+                alert('공유 데이터베이스에 연결할 수 없어 리뷰를 수정하지 못했습니다.');
+                return;
             }
 
+            if (target.id) {
+                try {
+                    const { data, error } = await supabaseClient
+                        .from('reviews')
+                        .update({ rating: newRating, comment: newComment })
+                        .eq('id', target.id)
+                        .select('id');
+                    if (error) throw new Error(error.message);
+                    if (!data || data.length === 0) {
+                        throw new Error('수정된 댓글이 없습니다. 권한 정책(RLS) 또는 댓글 ID를 확인해주세요.');
+                    }
+                } catch (e) {
+                    console.error('공유 리뷰 수정 실패:', e);
+                    alert(`리뷰 수정에 실패했습니다. 로컬에는 반영하지 않았습니다.\n오류: ${e.message || e}`);
+                    return;
+                }
+            }
+
+            let localOnly = !target.id;
             try {
                 const rId = selectedRestaurantForDrawer.id;
                 const allLoc = JSON.parse(localStorage.getItem('matitkhuman_reviews') || '{}');
                 if (allLoc[rId]) {
+                    let found = false;
                     allLoc[rId] = allLoc[rId].map(item => {
                         if (item.created_at === target.created_at && item.comment === target.comment) {
+                            found = true;
                             return { ...item, rating: newRating, comment: newComment };
                         }
                         return item;
                     });
                     localStorage.setItem('matitkhuman_reviews', JSON.stringify(allLoc));
+                    if (!found && localOnly) {
+                        throw new Error('이 기기에서 수정할 임시 리뷰를 찾을 수 없습니다.');
+                    }
+                } else if (localOnly) {
+                    throw new Error('이 기기에서 수정할 임시 리뷰를 찾을 수 없습니다.');
                 }
-            } catch (e) {}
+            } catch (e) {
+                if (localOnly) {
+                    alert(`기기 내 리뷰 수정에 실패했습니다.\n오류: ${e.message || e}`);
+                    return;
+                }
+                console.warn('기기 내 리뷰 백업 수정 실패:', e);
+            }
 
             closeEditReviewModal();
             await loadDrawerReviews(selectedRestaurantForDrawer.id);
             refreshMarkerRatings();
-            alert('리뷰가 수정되었습니다!');
+            alert(localOnly
+                ? '리뷰가 이 기기에만 저장되었습니다. 다른 사용자와 공유되지 않습니다.'
+                : '리뷰가 수정되었습니다!');
         }
 
         // 리뷰 등록
@@ -1733,33 +1795,67 @@
                 created_at: new Date().toISOString()
             };
 
-            // 1) Supabase 저장 시도 (스키마 자동 적응)
-            if (supabaseClient && typeof rId === 'number') {
+            // 1) 공유 식당의 리뷰는 Supabase 저장 성공을 확인합니다.
+            const isSharedRestaurant = typeof rId === 'number';
+            if (isSharedRestaurant && !supabaseClient) {
+                try {
+                    const allLoc = JSON.parse(localStorage.getItem('matitkhuman_reviews') || '{}');
+                    if (!allLoc[rId]) allLoc[rId] = [];
+                    allLoc[rId].unshift(newRev);
+                    localStorage.setItem('matitkhuman_reviews', JSON.stringify(allLoc));
+                } catch (e) {
+                    alert(`리뷰를 저장하지 못했습니다.\n오류: ${e.message || e}`);
+                    return;
+                }
+                commentInput.value = '';
+                clearReviewImage();
+                await loadDrawerReviews(rId);
+                refreshMarkerRatings();
+                alert('공유 데이터베이스에 연결되지 않아 리뷰가 이 기기에만 저장되었습니다.');
+                return;
+            }
+
+            if (isSharedRestaurant) {
                 try {
                     let payload = { ...newRev };
+                    let saved = false;
                     for (let t = 0; t < 10; t++) {
-                        const { error } = await supabaseClient.from('reviews').insert([payload]);
-                        if (!error) break;
+                        const { data, error } = await supabaseClient.from('reviews').insert([payload]).select();
+                        if (!error && data && data.length > 0) {
+                            saved = true;
+                            break;
+                        }
                         if (error && error.message) {
                             const m = error.message.match(/Could not find the '([^']+)' column/i);
                             if (m && m[1]) {
                                 delete payload[m[1]];
                                 continue;
                             }
-                            console.warn('Supabase 리뷰 저장 실패:', error);
+                            throw new Error(error.message);
                         }
-                        break;
+                        throw new Error('저장 결과를 확인할 수 없습니다. 리뷰 테이블 권한 정책(RLS)을 확인해주세요.');
                     }
-                } catch (e) { console.warn(e); }
+                    if (!saved) throw new Error('현재 데이터베이스 스키마에 맞는 리뷰 항목을 찾지 못했습니다.');
+                } catch (e) {
+                    console.error('Supabase 리뷰 저장 실패:', e);
+                    alert(`공유 리뷰 등록에 실패했습니다. 이 기기에는 저장하지 않았습니다.\n오류: ${e.message || e}`);
+                    return;
+                }
             }
 
-            // 2) LocalStorage 백업
+            // Supabase 성공 시에는 기기 내 백업도 갱신하고, 로컬 식당은 기기에만 저장합니다.
             try {
                 const allLoc = JSON.parse(localStorage.getItem('matitkhuman_reviews') || '{}');
                 if (!allLoc[rId]) allLoc[rId] = [];
                 allLoc[rId].unshift(newRev);
                 localStorage.setItem('matitkhuman_reviews', JSON.stringify(allLoc));
-            } catch (e) {}
+            } catch (e) {
+                if (!isSharedRestaurant) {
+                    alert(`기기 내 리뷰 저장에 실패했습니다.\n오류: ${e.message || e}`);
+                    return;
+                }
+                console.warn('기기 내 리뷰 백업 저장 실패:', e);
+            }
 
             commentInput.value = '';
             clearReviewImage();
@@ -1767,6 +1863,11 @@
 
             // 리뷰 등록 후 해당 핀 별점 즉시 갱신
             refreshMarkerRatings();
+            if (!isSharedRestaurant) {
+                alert('이 맛집은 이 기기에만 저장되어 있어 리뷰도 이 기기에만 저장됩니다.');
+            } else {
+                alert(`'${selectedRestaurantForDrawer.name}' 맛집 리뷰가 성공적으로 등록되었습니다!`);
+            }
         }
 
         // ==========================================
@@ -1941,23 +2042,39 @@
             // [수정 모드]
             if (editingRestaurantId !== null) {
                 const targetId = editingRestaurantId;
-                if (supabaseClient && !String(targetId).startsWith('loc_')) {
+                const isLocalRestaurant = String(targetId).startsWith('loc_');
+                if (!isLocalRestaurant && !supabaseClient) {
+                    alert('공유 데이터베이스에 연결할 수 없어 맛집을 수정하지 못했습니다. 다시 연결한 뒤 시도해주세요.');
+                    return;
+                }
+                if (!isLocalRestaurant) {
                     try {
                         let payload = { ...itemData };
+                        let updated = false;
                         for (let t = 0; t < 15; t++) {
-                            const { error } = await supabaseClient.from('restaurants').update(payload).eq('id', targetId);
-                            if (!error) break;
+                            const { data, error } = await supabaseClient.from('restaurants').update(payload).eq('id', targetId).select('id');
+                            if (!error && data && data.length > 0) {
+                                updated = true;
+                                break;
+                            }
                             if (error && error.message) {
                                 const m = error.message.match(/Could not find the '([^']+)' column/i);
                                 if (m && m[1]) {
                                     delete payload[m[1]];
                                     continue;
                                 }
-                                console.warn('Supabase 수정 실패:', error);
+                                throw new Error(error.message);
                             }
-                            break;
+                            throw new Error('수정된 행이 없습니다. 권한 정책(RLS) 또는 맛집 ID를 확인해주세요.');
                         }
-                    } catch (e) { console.warn(e); }
+                        if (!updated) {
+                            throw new Error('현재 데이터베이스 스키마에 맞는 수정 항목을 찾지 못했습니다.');
+                        }
+                    } catch (e) {
+                        console.error('Supabase 맛집 수정 실패:', e);
+                        alert(`맛집 수정에 실패했습니다. 로컬에는 저장하지 않았습니다.\n오류: ${e.message || e}`);
+                        return;
+                    }
                 }
 
                 try {
@@ -1966,8 +2083,16 @@
                     if (idx !== -1) {
                         locals[idx] = { ...locals[idx], ...itemData };
                         localStorage.setItem('matitkhuman_restaurants', JSON.stringify(locals));
+                    } else if (isLocalRestaurant) {
+                        throw new Error('이 기기에서 수정할 임시 맛집 데이터를 찾을 수 없습니다.');
                     }
-                } catch (e) {}
+                } catch (e) {
+                    if (isLocalRestaurant) {
+                        alert(`기기 내 맛집 수정에 실패했습니다.\n오류: ${e.message || e}`);
+                        return;
+                    }
+                    console.warn('기기 내 맛집 백업 갱신 실패:', e);
+                }
 
                 const memTarget = allRestaurantsData.find(r => String(r.id) === String(targetId));
                 if (memTarget) Object.assign(memTarget, itemData);
@@ -1975,12 +2100,13 @@
                 closeAddModal();
                 selectCategory(category);
                 if (memTarget) openDetailDrawer(memTarget);
-                alert(`'${name}' 맛집 정보가 수정되었습니다! 🎉`);
+                alert(isLocalRestaurant
+                    ? `'${name}' 맛집 정보가 이 기기에만 저장되었습니다. 다른 사용자와 공유하려면 공유 데이터베이스에 등록해야 합니다.`
+                    : `'${name}' 맛집 정보가 수정되었습니다! 🎉`);
                 return;
             }
 
             let savedId = null;
-            let dbErrorMsg = '';
 
             // 1) Supabase 저장 (스키마 자동 적응)
             if (supabaseClient) {
@@ -1998,24 +2124,34 @@
                                 delete payload[m[1]];
                                 continue;
                             }
-                            dbErrorMsg = error.message;
-                            console.warn('Supabase 저장 실패:', error);
+                            throw new Error(error.message);
                         }
-                        break;
+                        throw new Error('저장 결과를 확인할 수 없습니다. 권한 정책(RLS)을 확인해주세요.');
+                    }
+                    if (!savedId) {
+                        throw new Error('현재 데이터베이스 스키마에 맞는 저장 항목을 찾지 못했습니다.');
                     }
                 } catch (e) {
-                    dbErrorMsg = e.message || String(e);
+                    console.error('Supabase 맛집 저장 실패:', e);
+                    alert(`공유 맛집 등록에 실패했습니다. 이 기기에는 저장하지 않았습니다.\n오류: ${e.message || e}`);
+                    return;
                 }
             }
 
             itemData.id = savedId || ('loc_' + Date.now());
 
-            // 2) LocalStorage 백업
+            // 2) 기기 내 백업 (공유 데이터베이스 저장에 성공한 경우 포함)
             try {
                 const locals = JSON.parse(localStorage.getItem('matitkhuman_restaurants') || '[]');
                 locals.unshift(itemData);
                 localStorage.setItem('matitkhuman_restaurants', JSON.stringify(locals));
-            } catch (e) {}
+            } catch (e) {
+                if (!savedId) {
+                    alert(`이 기기에 맛집을 저장하지 못했습니다.\n오류: ${e.message || e}`);
+                    return;
+                }
+                console.warn('기기 내 맛집 백업 저장 실패:', e);
+            }
 
             // 메모리 목록 추가
             allRestaurantsData.unshift(itemData);
@@ -2035,7 +2171,7 @@
             if (savedId) {
                 alert(`'${name}' 맛집이 성공적으로 등록되었습니다! 🎉`);
             } else {
-                alert(`'${name}' 맛집이 내 브라우저에만 임시 저장되었습니다.\n(DB 공유 실패: ${dbErrorMsg || 'Supabase 테이블 권한 설정 필요'})`);
+                alert(`'${name}' 맛집이 이 기기에만 임시 저장되었습니다. 다른 사용자와 공유되지 않습니다.`);
             }
         }
 
