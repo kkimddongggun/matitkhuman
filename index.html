@@ -219,6 +219,37 @@
         }
         .btn-change-cat:hover { background: #e9ecef; }
 
+        .top-search-wrap {
+            display: flex;
+            align-items: center;
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 20px;
+            padding: 3px 6px 3px 12px;
+            gap: 4px;
+        }
+        .top-search-wrap input {
+            border: none;
+            background: transparent;
+            outline: none;
+            font-size: 12px;
+            width: 145px;
+            color: #333;
+        }
+        .top-search-wrap button {
+            background: #9E1B32;
+            color: white;
+            border: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            font-size: 11px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
         .nav-right {
             display: flex;
             gap: 8px;
@@ -813,7 +844,11 @@
             <div class="current-filter-badge" id="currentFilterText">
                 선택 안 됨
             </div>
-            <button class="btn-change-cat" onclick="openLanding()">카테고리 변경</button>
+            <div class="top-search-wrap">
+                <input type="text" id="topSearchInput" placeholder="가게명·음식 검색..." onkeydown="if(event.key==='Enter') executeTopSearch()">
+                <button type="button" onclick="executeTopSearch()" title="검색">🔍</button>
+            </div>
+            <button class="btn-change-cat" onclick="openLanding()">카테고리</button>
         </div>
 
         <div class="nav-right">
@@ -1309,7 +1344,7 @@
             showFilteredMarkers(category, null);
         }
 
-        // 3. 첫 화면 검색 실행
+        // 3. 첫 화면 & 상단 검색 실행
         function executeLandingSearch() {
             const query = document.getElementById('landingSearchInput').value.trim();
             if (!query) {
@@ -1317,8 +1352,16 @@
                 return;
             }
             document.getElementById('landingOverlay').classList.add('hidden');
-            document.getElementById('currentFilterText').innerText = `🔍 "${query}"`;
-            
+            document.getElementById('topSearchInput').value = query;
+            showFilteredMarkers(null, query);
+        }
+
+        function executeTopSearch() {
+            const query = document.getElementById('topSearchInput').value.trim();
+            if (!query) {
+                alert('가게 이름이나 음식 이름을 입력해 주세요!');
+                return;
+            }
             showFilteredMarkers(null, query);
         }
 
@@ -1327,7 +1370,7 @@
             document.getElementById('landingSearchInput').value = '';
         }
 
-        // 4. 필터링된 핀만 지도에 표시하는 핵심 함수
+        // 4. 필터링된 핀만 지도에 표시하는 핵심 함수 (부분 일치 지원)
         function showFilteredMarkers(category, searchKeyword) {
             // 기존 마커 모두 지도에서 제거
             allMarkers.forEach(m => m.marker.setMap(null));
@@ -1336,27 +1379,43 @@
             const filtered = allRestaurantsData.filter(item => {
                 if (searchKeyword) {
                     const q = searchKeyword.toLowerCase();
+                    const qNoSpace = q.replace(/\s+/g, '');
                     const name = (item.name || '').toLowerCase();
                     const menu = (item.menu || '').toLowerCase();
                     const cat = (item.category || '').toLowerCase();
-                    return name.includes(q) || menu.includes(q) || cat.includes(q);
+                    const comment = (item.comment || item.description || '').toLowerCase();
+                    return name.includes(q) || menu.includes(q) || cat.includes(q) || comment.includes(q)
+                        || name.replace(/\s+/g, '').includes(qNoSpace)
+                        || menu.replace(/\s+/g, '').includes(qNoSpace);
                 }
                 if (category === '전체') return true;
                 return item.category === category;
             });
+
+            if (searchKeyword) {
+                document.getElementById('currentFilterText').innerText = `🔍 "${searchKeyword}" (${filtered.length}건)`;
+            }
 
             if (filtered.length === 0) {
                 alert('해당 조건의 맛집 핀이 아직 등록되지 않았습니다. 우측 상단의 [+ 맛집 추가]로 첫 맛집을 등록해보세요!');
                 return;
             }
 
-            // 콤팩트하고 겹치지 않는 커스텀 마커 생성
+            // 콤팩트하고 겹치지 않는 커스텀 마커 전부 생성
+            const bounds = new naver.maps.LatLngBounds();
+            let validCoordCount = 0;
             filtered.forEach(item => {
                 createCompactMarker(item);
+                if (item.lat && item.lng) {
+                    bounds.extend(new naver.maps.LatLng(item.lat, item.lng));
+                    validCoordCount++;
+                }
             });
 
-            // 첫 번째 마커 좌표로 부드럽게 이동
-            if (filtered[0] && filtered[0].lat && filtered[0].lng) {
+            // 핀이 여러 개면 한눈에 들어오게, 1개면 해당 위치로 이동
+            if (validCoordCount > 1) {
+                map.fitBounds(bounds, { top: 90, right: 60, bottom: 60, left: 60 });
+            } else if (filtered[0] && filtered[0].lat && filtered[0].lng) {
                 map.panTo(new naver.maps.LatLng(filtered[0].lat, filtered[0].lng));
             }
 
