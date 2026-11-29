@@ -1678,7 +1678,7 @@
             if (supabaseClient && typeof rId === 'number') {
                 try {
                     let payload = { ...newRev };
-                    for (let t = 0; t < 4; t++) {
+                    for (let t = 0; t < 10; t++) {
                         const { error } = await supabaseClient.from('reviews').insert([payload]);
                         if (!error) break;
                         if (error && error.message) {
@@ -1687,10 +1687,11 @@
                                 delete payload[m[1]];
                                 continue;
                             }
+                            console.warn('Supabase 리뷰 저장 실패:', error);
                         }
                         break;
                     }
-                } catch (e) {}
+                } catch (e) { console.warn(e); }
             }
 
             // 2) LocalStorage 백업
@@ -1884,7 +1885,7 @@
                 if (supabaseClient && !String(targetId).startsWith('loc_')) {
                     try {
                         let payload = { ...itemData };
-                        for (let t = 0; t < 6; t++) {
+                        for (let t = 0; t < 15; t++) {
                             const { error } = await supabaseClient.from('restaurants').update(payload).eq('id', targetId);
                             if (!error) break;
                             if (error && error.message) {
@@ -1893,10 +1894,11 @@
                                     delete payload[m[1]];
                                     continue;
                                 }
+                                console.warn('Supabase 수정 실패:', error);
                             }
                             break;
                         }
-                    } catch (e) {}
+                    } catch (e) { console.warn(e); }
                 }
 
                 try {
@@ -1919,12 +1921,13 @@
             }
 
             let savedId = null;
+            let dbErrorMsg = '';
 
             // 1) Supabase 저장 (스키마 자동 적응)
             if (supabaseClient) {
                 try {
                     let payload = { ...itemData };
-                    for (let t = 0; t < 6; t++) {
+                    for (let t = 0; t < 15; t++) {
                         const { data, error } = await supabaseClient.from('restaurants').insert([payload]).select();
                         if (!error && data && data.length > 0) {
                             savedId = data[0].id;
@@ -1936,10 +1939,14 @@
                                 delete payload[m[1]];
                                 continue;
                             }
+                            dbErrorMsg = error.message;
+                            console.warn('Supabase 저장 실패:', error);
                         }
                         break;
                     }
-                } catch (e) {}
+                } catch (e) {
+                    dbErrorMsg = e.message || String(e);
+                }
             }
 
             itemData.id = savedId || ('loc_' + Date.now());
@@ -1966,7 +1973,11 @@
 
             // 새로 추가된 카테고리로 필터링하여 지도에 핀 표시
             selectCategory(category);
-            alert(`'${name}' 맛집이 성공적으로 등록되었습니다! 🎉`);
+            if (savedId) {
+                alert(`'${name}' 맛집이 성공적으로 등록되었습니다! 🎉`);
+            } else {
+                alert(`'${name}' 맛집이 내 브라우저에만 임시 저장되었습니다.\n(DB 공유 실패: ${dbErrorMsg || 'Supabase 테이블 권한 설정 필요'})`);
+            }
         }
 
         function escapeHtml(str) {
