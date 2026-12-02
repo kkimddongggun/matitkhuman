@@ -1786,6 +1786,7 @@
             const rId = selectedRestaurantForDrawer.id;
             const newRev = {
                 restaurant_id: typeof rId === 'number' ? rId : null,
+                nickname: member.name,
                 rating: rating,
                 comment: comment,
                 image_url: currentReviewImageUrl,
@@ -1819,10 +1820,12 @@
                 try {
                     let payload = { ...newRev };
                     let saved = false;
-                    for (let t = 0; t < 10; t++) {
+                    for (let t = 0; t < 12; t++) {
                         const { data, error } = await supabaseClient.from('reviews').insert([payload]).select();
                         if (!error && data && data.length > 0) {
                             saved = true;
+                            newRev.id = data[0].id;
+                            if (data[0].created_at) newRev.created_at = data[0].created_at;
                             break;
                         }
                         if (error && error.message) {
