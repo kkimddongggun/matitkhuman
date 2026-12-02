@@ -30,10 +30,12 @@
         }
         .landing-card {
             background: white;
-            width: 520px;
+            width: 540px;
             max-width: 92vw;
+            max-height: 92vh;
+            overflow-y: auto;
             border-radius: 24px;
-            padding: 32px 28px;
+            padding: 28px 26px;
             box-shadow: 0 20px 50px rgba(0,0,0,0.25);
             text-align: center;
             position: relative;
@@ -116,7 +118,70 @@
             display: grid;
             grid-template-columns: repeat(4, 1fr);
             gap: 10px;
-            margin-bottom: 22px;
+            margin-bottom: 18px;
+        }
+        .region-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin-bottom: 18px;
+        }
+        .region-btn {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 10px;
+            padding: 8px 4px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 600;
+            color: #333;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+        .region-btn:hover {
+            background: #fff0f3;
+            border-color: #ffc9c9;
+            color: #9E1B32;
+            transform: translateY(-1px);
+        }
+        .region-btn.highlight {
+            background: #fff0f3;
+            border-color: #ffa8a8;
+            color: #9E1B32;
+            font-weight: 700;
+        }
+        .region-quick-select {
+            background: #f1f3f5;
+            border: 1px solid #e9ecef;
+            color: #495057;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            outline: none;
+        }
+        .region-quick-select:hover { background: #e9ecef; }
+        .map-toast {
+            position: fixed;
+            bottom: 28px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: rgba(17, 24, 39, 0.88);
+            color: white;
+            padding: 10px 18px;
+            border-radius: 24px;
+            font-size: 13px;
+            font-weight: 600;
+            z-index: 1400;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease, transform 0.25s ease;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+        }
+        .map-toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
         }
         .category-btn {
             background: #f8f9fa;
@@ -825,6 +890,26 @@
                 </button>
             </div>
 
+            <div class="category-title">
+                <span>📍 지역별로 보기 (네이버 지도 기준)</span>
+            </div>
+
+            <!-- 지역 카테고리 선택 그리드 -->
+            <div class="region-grid">
+                <button class="region-btn highlight" onclick="selectRegion('영통(경희대)')">🎓 영통(경희대)</button>
+                <button class="region-btn" onclick="selectRegion('서울 북부')">서울 북부</button>
+                <button class="region-btn" onclick="selectRegion('서울 남부')">서울 남부</button>
+                <button class="region-btn" onclick="selectRegion('경기 북부')">경기 북부</button>
+                <button class="region-btn" onclick="selectRegion('경기 남부')">경기 남부</button>
+                <button class="region-btn" onclick="selectRegion('인천')">인천</button>
+                <button class="region-btn" onclick="selectRegion('강원')">강원</button>
+                <button class="region-btn" onclick="selectRegion('충청/대전')">충청/대전</button>
+                <button class="region-btn" onclick="selectRegion('전라/광주')">전라/광주</button>
+                <button class="region-btn" onclick="selectRegion('경상북도')">경상북도</button>
+                <button class="region-btn" onclick="selectRegion('경상남도')">경상남도</button>
+                <button class="region-btn" onclick="selectRegion('제주')">제주</button>
+            </div>
+
             <div class="landing-footer-actions">
                 <button class="btn-view-all" onclick="selectCategory('전체')">📍 모든 맛집 핀 둘러보기</button>
                 <div style="display:flex; align-items:center; gap:10px;">
@@ -848,6 +933,21 @@
                 <input type="text" id="topSearchInput" placeholder="가게명·음식 검색..." onkeydown="if(event.key==='Enter') executeTopSearch()">
                 <button type="button" onclick="executeTopSearch()" title="검색">🔍</button>
             </div>
+            <select id="regionQuickSelect" class="region-quick-select" onchange="if(this.value) selectRegion(this.value)">
+                <option value="">📍 지역 선택</option>
+                <option value="영통(경희대)">🎓 영통(경희대)</option>
+                <option value="서울 북부">서울 북부</option>
+                <option value="서울 남부">서울 남부</option>
+                <option value="경기 북부">경기 북부</option>
+                <option value="경기 남부">경기 남부</option>
+                <option value="인천">인천</option>
+                <option value="강원">강원</option>
+                <option value="충청/대전">충청/대전</option>
+                <option value="전라/광주">전라/광주</option>
+                <option value="경상북도">경상북도</option>
+                <option value="경상남도">경상남도</option>
+                <option value="제주">제주</option>
+            </select>
             <button class="btn-change-cat" onclick="openLanding()">카테고리</button>
         </div>
 
@@ -864,6 +964,7 @@
 
     <!-- 3. 지도 영역 -->
     <div id="map"></div>
+    <div id="mapToast" class="map-toast"></div>
 
     <!-- 4. 맛집 상세 정보 및 리뷰 서랍 (Drawer) -->
     <div class="drawer" id="detailDrawer">
@@ -1348,12 +1449,115 @@
             allRestaurantsData = list;
         }
 
+        // ==========================================
+        // 📍 네이버 지도 위치 기준 지역 분류 & 포커싱 설정
+        // ==========================================
+        const REGION_CONFIG = {
+            '영통(경희대)': { lat: 37.2470, lng: 127.0760, zoom: 14 },
+            '서울 북부':    { lat: 37.5850, lng: 126.9850, zoom: 12 },
+            '서울 남부':    { lat: 37.4980, lng: 127.0200, zoom: 12 },
+            '경기 북부':    { lat: 37.7400, lng: 127.0500, zoom: 10 },
+            '경기 남부':    { lat: 37.2700, lng: 127.0800, zoom: 10 },
+            '인천':         { lat: 37.4563, lng: 126.7052, zoom: 11 },
+            '강원':         { lat: 37.7500, lng: 128.3000, zoom: 9 },
+            '충청/대전':    { lat: 36.4800, lng: 127.2890, zoom: 9 },
+            '전라/광주':    { lat: 35.3500, lng: 126.9500, zoom: 9 },
+            '경상북도':     { lat: 36.2800, lng: 128.7500, zoom: 9 },
+            '경상남도':     { lat: 35.2500, lng: 128.5500, zoom: 9 },
+            '제주':         { lat: 33.3800, lng: 126.5500, zoom: 10 }
+        };
+
+        let toastTimer = null;
+        function showMapToast(msg) {
+            const el = document.getElementById('mapToast');
+            if (!el) return;
+            el.innerText = msg;
+            el.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+        }
+
+        // 네이버 지도 좌표 및 주소 기반 지역 자동 판별
+        function getItemRegion(item) {
+            const addr = String(item.address || '').trim();
+            const lat = Number(item.lat);
+            const lng = Number(item.lng);
+            const hasCoords = Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0;
+
+            // 1. 경희대 국제캠퍼스 & 영통 주변 특화 구역 (좌표 또는 주소)
+            if (hasCoords && lat >= 37.228 && lat <= 37.272 && lng >= 127.048 && lng <= 127.098) {
+                return '영통(경희대)';
+            }
+            if (/영통구|영통동|서천동|반월동|청명로|매영로|봉영로|덕영대로\s*17/.test(addr)) {
+                return '영통(경희대)';
+            }
+
+            // 2. 서울 (북부 vs 남부)
+            const seoulNorth = ['종로구', '중구', '용산구', '성동구', '광진구', '동대문구', '중랑구', '성북구', '강북구', '도봉구', '노원구', '은평구', '서대문구', '마포구'];
+            const seoulSouth = ['양천구', '강서구', '구로구', '금천구', '영등포구', '동작구', '관악구', '서초구', '강남구', '송파구', '강동구'];
+            if (addr.startsWith('서울') || addr.includes('서울특별시') || addr.includes('서울시')) {
+                if (seoulNorth.some(g => addr.includes(g))) return '서울 북부';
+                if (seoulSouth.some(g => addr.includes(g))) return '서울 남부';
+                if (hasCoords) return lat >= 37.535 ? '서울 북부' : '서울 남부';
+                return '서울 북부';
+            }
+
+            // 3. 경기 (북부 vs 남부)
+            const gyeonggiNorth = ['고양', '파주', '의정부', '양주', '동두천', '포천', '연천', '구리', '남양주', '가평'];
+            const gyeonggiSouth = ['수원', '용인', '성남', '화성', '오산', '평택', '안성', '이천', '여주', '하남', '과천', '안양', '군포', '의왕', '안산', '시흥', '부천', '광명', '김포', '양평'];
+            if (addr.startsWith('경기') || addr.includes('경기도')) {
+                if (gyeonggiNorth.some(c => addr.includes(c))) return '경기 북부';
+                if (gyeonggiSouth.some(c => addr.includes(c)) || addr.includes('광주시')) return '경기 남부';
+                if (hasCoords) return lat >= 37.55 ? '경기 북부' : '경기 남부';
+                return '경기 남부';
+            }
+
+            // 4. 기타 광역 권역 (주소 우선)
+            if (addr.includes('인천')) return '인천';
+            if (addr.includes('강원')) return '강원';
+            if (/충청북|충북|충청남|충남|대전|세종/.test(addr)) return '충청/대전';
+            if (/전라북|전북|전라남|전남|광주광역시/.test(addr) || (/^광주\s/.test(addr) && !addr.includes('경기'))) return '전라/광주';
+            if (/경상북|경북|대구/.test(addr)) return '경상북도';
+            if (/경상남|경남|부산|울산/.test(addr)) return '경상남도';
+            if (addr.includes('제주')) return '제주';
+
+            // 5. 주소 매칭 실패 시 네이버 지도 좌표 기반 Fallback
+            if (hasCoords) {
+                if (lat < 33.8) return '제주';
+                if (lat >= 37.413 && lat <= 37.705 && lng >= 126.764 && lng <= 127.185) {
+                    return lat >= 37.535 ? '서울 북부' : '서울 남부';
+                }
+                if (lat >= 37.30 && lat <= 37.78 && lng >= 126.35 && lng < 126.764) return '인천';
+                if (lat >= 37.55 && lng < 127.65) return '경기 북부';
+                if (lat >= 36.90 && lat < 37.55 && lng < 127.75) return '경기 남부';
+                if (lat >= 37.05 && lng >= 127.65) return '강원';
+                if (lat >= 35.95 && lat < 37.05 && lng < 128.40) return '충청/대전';
+                if (lat >= 34.00 && lat < 35.95 && lng < 127.70) return '전라/광주';
+                if (lat >= 35.65 && lat < 37.10 && lng >= 128.20) return '경상북도';
+                if (lat >= 34.50 && lat < 35.65 && lng >= 127.70) return '경상남도';
+            }
+
+            return '기타 지역';
+        }
+
         // 2. 카테고리 선택 시 해당 카테고리의 핀만 지도에 표시!
         function selectCategory(category) {
             document.getElementById('landingOverlay').classList.add('hidden');
             document.getElementById('currentFilterText').innerText = category === '전체' ? '📍 전체 맛집' : `🍴 ${category}`;
-            
-            showFilteredMarkers(category, null);
+            const regionSel = document.getElementById('regionQuickSelect');
+            if (regionSel) regionSel.value = '';
+
+            showFilteredMarkers(category, null, null);
+        }
+
+        // 2-1. 지역 카테고리 선택 시 해당 지역으로 포커싱 + 해당 지역 핀만 표시!
+        function selectRegion(regionName) {
+            document.getElementById('landingOverlay').classList.add('hidden');
+            const regionSel = document.getElementById('regionQuickSelect');
+            if (regionSel) regionSel.value = regionName;
+            document.getElementById('topSearchInput').value = '';
+
+            showFilteredMarkers(null, null, regionName);
         }
 
         // 3. 첫 화면 & 상단 검색 실행
@@ -1365,7 +1569,9 @@
             }
             document.getElementById('landingOverlay').classList.add('hidden');
             document.getElementById('topSearchInput').value = query;
-            showFilteredMarkers(null, query);
+            const regionSel = document.getElementById('regionQuickSelect');
+            if (regionSel) regionSel.value = '';
+            showFilteredMarkers(null, query, null);
         }
 
         function executeTopSearch() {
@@ -1374,7 +1580,9 @@
                 alert('가게 이름이나 음식 이름을 입력해 주세요!');
                 return;
             }
-            showFilteredMarkers(null, query);
+            const regionSel = document.getElementById('regionQuickSelect');
+            if (regionSel) regionSel.value = '';
+            showFilteredMarkers(null, query, null);
         }
 
         function openLanding() {
@@ -1382,8 +1590,8 @@
             document.getElementById('landingSearchInput').value = '';
         }
 
-        // 4. 필터링된 핀만 지도에 표시하는 핵심 함수 (부분 일치 지원)
-        function showFilteredMarkers(category, searchKeyword) {
+        // 4. 필터링된 핀만 지도에 표시하는 핵심 함수 (카테고리 / 검색어 / 지역 통합)
+        function showFilteredMarkers(category, searchKeyword, regionName) {
             // 기존 마커 모두 지도에서 제거
             allMarkers.forEach(m => m.marker.setMap(null));
             allMarkers = [];
@@ -1400,16 +1608,32 @@
                         || name.replace(/\s+/g, '').includes(qNoSpace)
                         || menu.replace(/\s+/g, '').includes(qNoSpace);
                 }
+                if (regionName) {
+                    return getItemRegion(item) === regionName;
+                }
                 if (category === '전체') return true;
                 return item.category === category;
             });
 
             if (searchKeyword) {
                 document.getElementById('currentFilterText').innerText = `🔍 "${searchKeyword}" (${filtered.length}건)`;
+            } else if (regionName) {
+                document.getElementById('currentFilterText').innerText = `📍 ${regionName} (${filtered.length}건)`;
+            }
+
+            // 지역 선택 시 먼저 해당 지역이 잘 보이도록 네이버 지도 포커싱
+            const regionCfg = regionName ? REGION_CONFIG[regionName] : null;
+            if (regionCfg) {
+                map.setCenter(new naver.maps.LatLng(regionCfg.lat, regionCfg.lng));
+                map.setZoom(regionCfg.zoom, true);
             }
 
             if (filtered.length === 0) {
-                alert('해당 조건의 맛집 핀이 아직 등록되지 않았습니다. 우측 상단의 [+ 맛집 추가]로 첫 맛집을 등록해보세요!');
+                if (regionName) {
+                    showMapToast(`📍 ${regionName} 지역으로 포커싱했습니다. 아직 등록된 맛집이 없어요!`);
+                } else {
+                    alert('해당 조건의 맛집 핀이 아직 등록되지 않았습니다. 우측 상단의 [+ 맛집 추가]로 첫 맛집을 등록해보세요!');
+                }
                 return;
             }
 
@@ -1424,11 +1648,17 @@
                 }
             });
 
-            // 핀이 여러 개면 한눈에 들어오게, 1개면 해당 위치로 이동
+            // 핀이 여러 개면 한눈에 들어오게, 1개면 해당 위치로 부드럽게 포커싱
             if (validCoordCount > 1) {
                 map.fitBounds(bounds, { top: 90, right: 60, bottom: 60, left: 60 });
             } else if (filtered[0] && filtered[0].lat && filtered[0].lng) {
-                map.panTo(new naver.maps.LatLng(filtered[0].lat, filtered[0].lng));
+                const targetPos = new naver.maps.LatLng(filtered[0].lat, filtered[0].lng);
+                if (regionName) {
+                    map.setCenter(targetPos);
+                    map.setZoom(regionName === '영통(경희대)' ? 15 : Math.max(map.getZoom(), 13), true);
+                } else {
+                    map.panTo(targetPos);
+                }
             }
 
             // 별점 평균 비동기 업데이트 (핀 렌더 후)
